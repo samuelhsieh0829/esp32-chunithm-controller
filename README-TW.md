@@ -2,6 +2,43 @@
 一款基於 ESP32-S3 的16鍵中二手台 <br>
 If you want to read English version [here](README.md)
 
+> [!IMPORTANT]
+> **這個 branch 是「原版 ESP32」（ESP32-WROOM-32 / DevKitC 這種，不是 S3）的版本**，ESP32-S3 版在 `main`。chuniio 跟序列封包格式完全沒變，只有韌體腳位不同。
+
+## ESP32（非 S3）版接線
+
+| 功能 | ESP32 腳位 |
+|---|---|
+| MPR121 SDA（兩顆共用） | GPIO21 |
+| MPR121 SCL（兩顆共用） | GPIO22 |
+| mpr121-1 位址 | ADD 接 GND（0x5A） |
+| mpr121-2 位址 | ADD 接 SDA（0x5C） |
+| IR 光電晶體 1（最下面） | GPIO13（ADC2_CH4） |
+| IR 光電晶體 2 | GPIO12（ADC2_CH5） |
+| IR 光電晶體 3 | GPIO14（ADC2_CH6） |
+| IR 光電晶體 4 | GPIO27（ADC2_CH7） |
+| IR 光電晶體 5 | GPIO26（ADC2_CH9） |
+| IR 光電晶體 6（最上面） | GPIO25（ADC2_CH8） |
+
+注意：
+- GPIO12 是開機 strapping 腳，開機瞬間必須是低電位。照下面 1MΩ 上拉的電路是OK的，但**不要**換成更小的上拉電阻（例如 10k），不然可能開不了機。
+- 序列埠一樣是 2000000 baud。如果板子上的 USB 轉 UART 晶片是舊的 **CP2102**（不是 CP2102N），它跑不到 2M，要換 CH340/CP2102N 的板子。
+
+編譯 / 燒錄（target 已經在 `CMakeLists.txt` 固定成 esp32，用獨立的 build 資料夾跟 `sdkconfig.esp32`，不會蓋到 main 的 S3 設定；用 VSCode 插件的話 target 選 esp32，如果原本的 `build/` 是 S3 編過的要先 fullclean）：
+
+```bash
+idf.py -B build-esp32 build
+idf.py -B build-esp32 -p COM5 flash
+```
+
+不開遊戲先測接線（需要 `pip install pyserial`）：
+
+```bash
+python scripts/sensor_monitor.py COM5 --reset
+```
+
+會即時顯示 16 個觸控值（左到右）跟 6 個 IR 原始 ADC 值（下到上），MPR121 初始化失敗也會顯示在下面。
+
 # 軟體部分
 
 首先，這整個專案的程式90%都是我**vibe coding**出來的(因為我根本不太會寫C qq，尤其是動態庫這我完全不懂，韌體只學過Arduino，esp-idf還太菜)，所以如果你覺得這是坨屎山，那不是我的問題，是 GPT-5.3-Codex·Xhigh的錯 :D <br>

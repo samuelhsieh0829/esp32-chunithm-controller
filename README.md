@@ -2,6 +2,44 @@
 A 16 keys chunithm controller using ESP32-S3 <br>
 如果你想看中文版 [這裡](README-TW.md)
 
+
+> [!IMPORTANT]
+> **This branch is for the original ESP32 (ESP32-WROOM-32 / DevKitC, not the S3).** The ESP32-S3 version is on `main`. chuniio and the serial packet format are unchanged; only the firmware pins differ.
+
+## ESP32 (non-S3) wiring
+
+| Function | ESP32 pin |
+|---|---|
+| MPR121 SDA (shared) | GPIO21 |
+| MPR121 SCL (shared) | GPIO22 |
+| mpr121-1 address | ADD to GND (0x5A) |
+| mpr121-2 address | ADD to SDA (0x5C) |
+| IR phototransistor 1 (bottom) | GPIO13 (ADC2_CH4) |
+| IR phototransistor 2 | GPIO12 (ADC2_CH5) |
+| IR phototransistor 3 | GPIO14 (ADC2_CH6) |
+| IR phototransistor 4 | GPIO27 (ADC2_CH7) |
+| IR phototransistor 5 | GPIO26 (ADC2_CH9) |
+| IR phototransistor 6 (top) | GPIO25 (ADC2_CH8) |
+
+Notes:
+- GPIO12 is a boot strapping pin and must be LOW at reset. The 1MΩ pull-up below is fine, but do **not** use a much stronger pull-up (e.g. 10k) or the board may not boot.
+- The link still runs at 2000000 baud. Boards with an old **CP2102** (not CP2102N) USB-UART chip can't do 2M; use a CH340 / CP2102N board.
+
+Build / flash (the target is pinned to esp32 in `CMakeLists.txt`; it uses its own build dir and `sdkconfig.esp32`, so it won't clobber main's S3 config. With the VSCode extension, pick the esp32 target, and fullclean first if `build/` was last built for the S3):
+
+```bash
+idf.py -B build-esp32 build
+idf.py -B build-esp32 -p COM5 flash
+```
+
+Check the wiring without the game (needs `pip install pyserial`):
+
+```bash
+python scripts/sensor_monitor.py COM5 --reset
+```
+
+It shows the 16 touch values (left to right) and 6 raw IR ADC values (bottom to top) live, plus any MPR121 init errors.
+
 # Software Part
 Firstly, I use **vibe coding** (because I'm suck at coding C qq), so if you think the code is suck don't blame me, it's all GPT-5.3-Codex·Xhigh's fault :D <br>
 

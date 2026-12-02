@@ -1,0 +1,2 @@
+# Classic ESP32 build (this branch). Picked up automatically on a fresh build dir.
+CONFIG_IDF_TARGET="esp32"

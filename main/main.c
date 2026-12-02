@@ -12,14 +12,21 @@
 #include "freertos/task.h"
 #include "sdkconfig.h"
 
+// This branch targets the original ESP32 (ESP32-WROOM-32 / DevKitC style boards).
+// The ESP32-S3 version lives on the main branch.
+#if !CONFIG_IDF_TARGET_ESP32
+#error "This branch is for the classic ESP32. Run: idf.py set-target esp32"
+#endif
+
 #define TOUCH_SURFACE_COUNT 16
 #define TOUCH_DEVICE_COUNT 2
 #define IR_PIN_COUNT 6
 #define SENSOR_LINK_BAUD_RATE 2000000
 
 #define MPR121_I2C_PORT I2C_NUM_0
-#define MPR121_I2C_SDA_PIN GPIO_NUM_7
-#define MPR121_I2C_SCL_PIN GPIO_NUM_8
+// Classic ESP32 default I2C pins (GPIO6-11 are wired to the SPI flash and must not be used).
+#define MPR121_I2C_SDA_PIN GPIO_NUM_21
+#define MPR121_I2C_SCL_PIN GPIO_NUM_22
 #define MPR121_I2C_FREQ_HZ 400000
 
 #define MPR121_ADDR_GND 0x5A
@@ -106,13 +113,17 @@ static const touch_channel_map_t s_touch_map[TOUCH_SURFACE_COUNT] = {
     {1, 3},
 };
 
+// IR phototransistors 1..6, bottom to top.
+// All six are on ADC2 (ADC2_CH4,5,6,7,9,8). ADC2 is fine here because Wi-Fi is never started.
+// GPIO12 is a strapping pin (flash voltage): it must read LOW at reset. The 1M pull-up is weak
+// enough that the chip's internal pull-down wins, so the README circuit is safe as-is.
 static const gpio_num_t s_ir_pins[IR_PIN_COUNT] = {
-    GPIO_NUM_9,
-    GPIO_NUM_10,
-    GPIO_NUM_11,
-    GPIO_NUM_12,
     GPIO_NUM_13,
+    GPIO_NUM_12,
     GPIO_NUM_14,
+    GPIO_NUM_27,
+    GPIO_NUM_26,
+    GPIO_NUM_25,
 };
 
 static ir_input_t s_ir_inputs[IR_PIN_COUNT];

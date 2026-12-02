@@ -1,9 +1,11 @@
 # ESP32 企鵝控制器
-一款基於 ESP32-S3 的16鍵中二手台 <br>
+一款基於 ~~ESP32-S3~~ 原版 ESP32（非 S3）的16鍵中二手台 <br>
 If you want to read English version [here](README.md)
 
 > [!IMPORTANT]
-> **這個 branch 是「原版 ESP32」（ESP32-WROOM-32 / DevKitC 這種，不是 S3）的版本**，ESP32-S3 版在 `main`。chuniio 跟序列封包格式完全沒變，只有韌體腳位不同。
+> **這個 branch 是「原版 ESP32」（ESP32-WROOM-32 / DevKitC 這種，不是 S3）專用的版本**，ESP32-S3 版在 [`main`](https://github.com/samuelhsieh0829/esp32-chunithm-controller/tree/main)。chuniio 跟序列封包格式兩邊一樣，只有韌體腳位不同。
+>
+> 下面的原文是照 S3 寫的：腳位不一樣的地方我用刪除線標起來，換成原版 ESP32 的腳位。這次更新改了什麼寫在最底下的[更新日誌](#更新日誌)，原文中被這次更新影響到的地方也一樣用刪除線標起來，並補上新的說明。
 
 ## ESP32（非 S3）版接線
 
@@ -47,11 +49,13 @@ python scripts/sensor_monitor.py COM5 --reset
 
 軟體可以分為兩個部分：ESP32韌體和chuniio。 ESP32負責讀取並輸出觸控面板和紅外線光電晶體的原始數值，而chuniio透過序列埠取得這些值，轉換成中二軟體看得懂的格式然後用一些我不懂但聽起來很屌的方式注入近遊戲裡面。對我就說我不會dll injection，但反正AI幫我弄好了，我負責在旁邊玩世界計畫等它跑就好了XD<br>
 
-如果你相信我，可以直接下載[release包](artifacts\chunithm-release.zip)，就不用自己編譯了(當然那個包也是AI幫我生好的)
+~~如果你相信我，可以直接下載[release包](artifacts\chunithm-release.zip)，就不用自己編譯了(當然那個包也是AI幫我生好的)~~
+
+> **更新：** release 包裡的韌體是 S3 版，原版 ESP32 燒不進去；裡面的 chuniio.dll 也是這次更新之前的舊版。這個 branch 請照最上面的步驟自己編譯韌體，chuniio 照下面自己編譯。
 
 ## ESP32 韌體
 
-如果你用VSCode，安裝 esp-idf的插件，選擇開發板(我用ESP32-S3-JTAG……，就是帶USB-OTG的版本，但因為我沒用到HID，所以理論上任何ESP32都應該要能運作)，以及COM口，將此資料夾作為Project打開，然後使用底部的按鈕進行build、flash就行啦🥳如果有啥不能運作，像是缺了什麼依賴、還是缺了有我的春天(?，那就去問AI吧，或這是問[samuelhsieh_ai](https://github.com/samuelhsieh0829/samuelhsieh)🗣️
+如果你用VSCode，安裝 esp-idf的插件，選擇開發板(~~我用ESP32-S3-JTAG……，就是帶USB-OTG的版本，但因為我沒用到HID，所以理論上任何ESP32都應該要能運作~~ 這個 branch 要選原版 ESP32，target 選 esp32)，以及COM口，將此資料夾作為Project打開，然後使用底部的按鈕進行build、flash就行啦🥳如果有啥不能運作，像是缺了什麼依賴、還是缺了有我的春天(?，那就去問AI吧，或這是問[samuelhsieh_ai](https://github.com/samuelhsieh0829/samuelhsieh)🗣️
 
 如果您喜歡CLI，那AI說可以直接打esp-idf的指令：
 
@@ -60,6 +64,8 @@ idf.py set-target esp32s3
 
 idf.py build
 ```
+
+> **更新：** ~~`idf.py set-target esp32s3`~~ 這個 branch 不要跑這行。target 已經在 `CMakeLists.txt` 固定成 esp32，請用最上面的 `idf.py -B build-esp32 build`。
 
 對Copilot說這樣可以就是可以，我對它非常的信任，因為它會幫我處理好依賴問題，我相信你各位一定不會有問題的對吧<br>對吧?
 
@@ -79,7 +85,18 @@ Hmmm也太長，感覺env很多餘?但我也不知道能不能改，或許大部
 
 我不太確定這樣對不對，AI都是跑上面的那個，反正你們應該比我聰明，就是編譯個dll對各位大佬來說有什麼難的🛐 <br>
 
-好了，現在你有了chuniio.dll，把它放到你的Chunithm HDD裡面，路徑是：`bin/chuniio/chuniio.dll`，或者你可以把它放在任何地方，因為實際路徑是在segatools.ini裡設定的 :P
+~~好了，現在你有了chuniio.dll，把它放到你的Chunithm HDD裡面，路徑是：`bin/chuniio/chuniio.dll`，或者你可以把它放在任何地方，因為實際路徑是在segatools.ini裡設定的 :P~~
+
+> **2026-12-03 更新：** 上面只會編出 32 位元的 DLL。CHUNITHM NEW 之後的版本，滑條是遊戲（32 位元）在讀，AIR / TEST / SERVICE / 投幣則是 amdaemon（64 位元）在讀。如果只給一個 32 位元 DLL（`path=`），segatools 會用 chu2to3 轉接，開機要多等 2～4 分鐘。現在建議 32 位元、64 位元各編一份：
+>
+> ```powershell
+> & 'C:\msys64\mingw32\bin\gcc.exe' -shared -O2 -Wall -Wextra -std=c11 -static-libgcc -o .\chuniio\chuniio_x86.dll .\chuniio\chuniio.c
+> & 'C:\msys64\ucrt64\bin\gcc.exe' -shared -O2 -Wall -Wextra -std=c11 -static-libgcc -o .\chuniio\chuniio_x64.dll .\chuniio\chuniio.c
+> ```
+>
+> 64 位元那行用 MSYS2 的 `ucrt64` 或 `mingw64` 的 gcc 都可以（沒裝的話在 MSYS2 裡跑 `pacman -S mingw-w64-ucrt-x86_64-gcc`）。32 位元版負責開 COM 埠，再透過共享記憶體把資料交給 64 位元版，所以兩個要一起用。
+>
+> 編好之後把 `chuniio_x86.dll` 跟 `chuniio_x64.dll` 放進 Chunithm HDD 的 `bin/chuniio/`，或任何你喜歡的地方，實際路徑一樣是在 segatools.ini 裡設定 :P
 
 現在來處理segatools.ini，修改以下設定：
 
@@ -129,6 +146,16 @@ air6_threshold=4060 ; 痾但測試的程式被蓋掉了 你們加油
 enable=1
 ```
 
+> **2026-12-03 更新：**
+> - ~~`path={chuniio.dll的絕對路徑}`~~ → 如果你照上面編了兩個 DLL，改成下面這樣，`path=` 留空（我自己是這樣設的）：
+>   ```ini
+>   path=
+>   path32={chuniio_x86.dll的絕對路徑}
+>   path64={chuniio_x64.dll的絕對路徑}
+>   ```
+>   舊的 `path=` 單一 DLL 寫法還是能用，只是開機會比較慢。
+> - ~~測試的程式被蓋掉了 你們加油~~ → 現在有 `scripts/sensor_monitor.py` 了。不用開遊戲就能即時看 6 個 IR 的原始 ADC 值（0～4095）跟 16 個觸控值，找每個 `airN_threshold` 方便很多（它會佔用 COM 埠，遊戲開著的時候不能用，用法見最上面）。
+
 你說你沒有Chunithm HDD？ ~~也許你需要學習怎麼Google~~ 也許有一天我會讓它支援模擬器，但前提是我要知道有什麼模擬器，對我甚至不知道中二有沒有像maimai的AstroDX這種存在
 
 # 硬體部分
@@ -141,7 +168,7 @@ enable=1
 
 |名稱|數量|
 |---|---|
-|ESP32-S3|1|
+|~~ESP32-S3~~ 原版 ESP32（例如 ESP32-DevKitC）|1|
 |MPR121 模組|2（如果你要做32鍵就3個）|
 |紅外線LED|6|
 |紅外線光電晶體管|6|
@@ -165,13 +192,13 @@ enable=1
 - 沒割線的叫 **mpr121-1**
 - 割線後短接到SDA的叫 **mpr121-2**
 
-觸控線由左到右接法是：`mpr121-1` 的 0~11，再接 `mpr121-2` 的 0~3。兩顆的 SDA 都接 ESP32 GPIO7，兩顆的 SCL 都接 ESP32 GPIO8。這裡附一個跟我的程式碼一樣醜但勉強能看的圖：
+觸控線由左到右接法是：`mpr121-1` 的 0~11，再接 `mpr121-2` 的 0~3。兩顆的 SDA 都接 ESP32 ~~GPIO7~~ GPIO21，兩顆的 SCL 都接 ESP32 ~~GPIO8~~ GPIO22。這裡附一個跟我的程式碼一樣醜但勉強能看的圖（腳位已經改成原版 ESP32 的）：
 
 ```
 ESP32---3V3(3.3V), GND to VCC, GND (這個應該不用畫吧)
-     |-GPIO8------------
+     |-GPIO22-----------
      |          *       |
-     GPIO7-----------|  |
+     GPIO21----------|  |
      /\  「-----*    |  |
      ADD SDA SCL    SDA SCL
     mpr121-2      mpr121-1
@@ -204,9 +231,9 @@ ESP32---3V3(3.3V), GND to VCC, GND (這個應該不用畫吧)
 
     /     \                    |
 
-GPIO9~14 IR光電電晶體1~6---GND
+GPIO13/12/14/27/26/25 IR光電電晶體1~6---GND
 ```
-記得要把IR光電電晶體由下到上123456依序接GPIO9~14，不要變成135246
+記得要把IR光電電晶體由下到上123456依序接~~GPIO9\~14~~ GPIO13、12、14、27、26、25（就是這個順序，不是照數字大小，見最上面的表），不要變成135246
 
 這麼抽象，希望大家看得懂XD
 
@@ -225,7 +252,11 @@ GPT其實有給我兩種補救方式，一個是在面板背面接地(在我那�
 
 再來是有機率會發生其中一個mpr121連接的所有感測器沒有反應，這應該是啟動電壓不穩導致I2C不正常(應該?)，反正如果可以的話在mpr121的VCC跟GND上接個電容應該就好了
 
-或者是，按下ESP32上的RST鍵，多按幾次到它正常就行😯(反正我就是這樣用:D)
+~~或者是，按下ESP32上的RST鍵，多按幾次到它正常就行😯(反正我就是這樣用:D)~~
+
+> **2026-12-03 更新：** 韌體現在會每秒自動重新初始化連不上的 MPR121，讀取連續失敗 10 次也會重新初始化，所以理論上 I2C 斷掉會自己恢復，不用再狂按 RST（實際效果還在觀察）。如果一直沒恢復，用 `scripts/sensor_monitor.py` 看韌體印出的錯誤訊息，裡面會列出 SDA/SCL 腳位，以及 0x5A～0x5D 中哪些位址有回應，可以分辨是線接錯還是 ADD 沒接好。
+>
+> 另外，這次修掉的一個韌體 bug 會讓含有 0x0A 這個位元組的封包整包被丟掉（見[更新日誌](#更新日誌)），可能也是斷觸的原因之一，更新後可以再觀察看看。
 
 # 參考資料
 謝謝各位前輩大佬們留下的資源🛐⚡
@@ -234,3 +265,26 @@ https://github.com/Yona-W/OpeNITHM/issues/8
 https://github.com/Sucareto/Arduino-Chunithm-Controller
 https://github.com/whowechina/chu_pico
 https://home.gamer.com.tw/artwork.php?sn=6049032
+
+# 更新日誌
+
+## 2026-12-03
+
+以下是 `main`（ESP32-S3）跟 `ESP32-classic-16k`（原版 ESP32）兩個 branch 都有的更新。
+
+### chuniio
+- **32/64 位元分開載入**：可以用 `path32` / `path64` 各載一份 DLL。32 位元版（遊戲）開 COM 埠，並把封包放進共享記憶體；64 位元版（amdaemon）從共享記憶體讀。不用再走 chu2to3，開機不會多等 2～4 分鐘。舊的 `path=` 單一 DLL 寫法還是能用，只是開機比較慢。
+- **API 版本升到 0x0102**：加了 LED 板的空實作（`chuni_io_led_init` / `chuni_io_led_set_colors`），讓 segatools 啟用 LED 板模擬。手台本身的燈目前還不會控制。
+- **設定檔路徑**：先讀環境變數 `SEGATOOLS_CONFIG_PATH` 指定的檔案，沒設才讀 `.\segatools.ini`。
+- **debug 視窗不會再卡住遊戲**：以前點到 debug 視窗（主控台進入「選取」模式）會讓遊戲沒有回應。現在 debug 視窗改用自己的主控台輸出，並關掉快速編輯模式。
+- **CPU 用量**：序列埠讀取執行緒以前會吃滿一顆 CPU 核心，現在讀不到資料時會稍微等一下；滑條執行緒也從 `Sleep(0)` 改成 `Sleep(1)`。
+
+### ESP32 韌體
+- **修正封包被破壞**：以前序列輸出會把封包裡的 0x0A 自動換成 0x0D 0x0A，長度跟 checksum 就對不上，整包會被 chuniio 丟掉。
+- **MPR121 自動重試**：初始化失敗會每秒重試，讀取連續失敗 10 次會重新初始化。失敗時會印出 SDA/SCL 腳位，以及 0x5A～0x5D 中哪些位址有回應。
+
+### 工具
+- 新增 `scripts/sensor_monitor.py`：不開遊戲就能即時看 16 個觸控值、6 個 IR 原始值，以及韌體印出的錯誤訊息。
+
+### 其他
+- 這個 branch 是原版 ESP32（非 S3）的版本，ESP32-S3 版在 [`main`](https://github.com/samuelhsieh0829/esp32-chunithm-controller/tree/main)。只有韌體腳位不同，chuniio 跟序列封包格式兩邊一樣。

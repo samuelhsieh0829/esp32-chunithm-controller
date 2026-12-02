@@ -121,6 +121,14 @@ $esptoolArgs = @('-m', 'esptool', '--chip', $chip, '-p', "COM$ComPort", '-b', "$
     '--before', $flashArgs.extra_esptool_args.before, '--after', $flashArgs.extra_esptool_args.after,
     'write_flash') + @($flashArgs.write_flash_args)
 
+# esptool v5 把指令和選項改成用 - （write-flash、--flash-mode、default-reset），v4 用 _
+$esptoolVersion = (& $pyExe @pyPre -m esptool version 2>$null | Out-String)
+if ($esptoolVersion -match 'v(\d+)\.' -and [int]$Matches[1] -ge 5) {
+    $esptoolArgs = @($esptoolArgs | ForEach-Object {
+            if ($_ -like '--*' -or $_ -in @('write_flash', 'default_reset', 'hard_reset', 'no_reset', 'soft_reset')) { $_.Replace('_', '-') } else { $_ }
+        })
+}
+
 foreach ($entry in ($flashArgs.flash_files.PSObject.Properties | Sort-Object { [Convert]::ToInt32($_.Name, 16) })) {
     $file = Join-Path $firmwareDir (Split-Path -Leaf $entry.Value)
     if (-not (Test-Path -LiteralPath $file)) { Stop-WithError "找不到 $file" "Missing $file" }
@@ -129,6 +137,7 @@ foreach ($entry in ($flashArgs.flash_files.PSObject.Properties | Sort-Object { [
 
 Write-Host ''
 Write-Info "開始燒錄到 COM$ComPort（晶片：$chip）……" "Flashing to COM$ComPort (chip: $chip)..."
+Write-Host ("  python " + ($esptoolArgs -join ' ')) -ForegroundColor DarkGray
 & $pyExe @pyPre @esptoolArgs
 if ($LASTEXITCODE -ne 0) {
     Stop-WithError '燒錄失敗。請確認 COM 號碼正確、沒有其他程式（例如遊戲或 sensor_monitor）開著這個 COM 埠；有些板子要按住 BOOT 鍵再開始燒錄。' `

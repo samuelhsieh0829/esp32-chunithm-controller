@@ -2,6 +2,11 @@
 A 16 keys chunithm controller using ESP32-S3 <br>
 如果你想看中文版 [這裡](README-TW.md)
 
+> [!IMPORTANT]
+> **This branch (`main`) is for the ESP32-S3 only.** The pins (I2C on GPIO7/8, IR on GPIO9~14) are laid out for the S3 and won't work as-is on an original ESP32 (ESP32-WROOM-32 / DevKitC style boards). Use the [`ESP32-classic-16k`](https://github.com/samuelhsieh0829/esp32-chunithm-controller/tree/ESP32-classic-16k) branch for those.
+>
+> What changed in this update is in the [Changelog](#changelog) at the bottom. Parts of the original text affected by this update are struck through, with the new instructions next to them.
+
 # Software Part
 Firstly, I use **vibe coding** (because I'm suck at coding C qq), so if you think the code is suck don't blame me, it's all GPT-5.3-Codex·Xhigh's fault :D <br>
 
@@ -10,9 +15,13 @@ But whatever, it works well for me(yeah I ensure all commits is working version 
 We got two parts: ESP32 firmware and chuniio, ESP32 read and output the raw values of touch panel and IR Phototransistors, and chuniio use serial to get them, process it into segatools readable value. I don't really know how dll injection works but again AI has done it and I can play my pjsk waiting for compile and flashing XD. <br>
 
 ## ESP32 Firmware
-If you're using vscode, just install esp-idf, select your board(I'm using ESP32-S3-JTAG... but since I didn't use HID, any ESP32 would work I guess) and COM port, open this folder as a project, and use the bottom button to build, flash, DONE🥳 If something doesn't work, like missing dependancy or missing me...(?how, go ask AI, or [samuelhsieh_ai](https://github.com/samuelhsieh0829/samuelhsieh)🗣️
+If you're using vscode, just install esp-idf, select your board(I'm using ESP32-S3-JTAG... ~~but since I didn't use HID, any ESP32 would work I guess~~) and COM port, open this folder as a project, and use the bottom button to build, flash, DONE🥳 If something doesn't work, like missing dependancy or missing me...(?how, go ask AI, or [samuelhsieh_ai](https://github.com/samuelhsieh0829/samuelhsieh)🗣️
+
+> **Update:** Not every ESP32 works. This branch's pins are laid out for the S3: on an original ESP32, GPIO6~11 are wired to the SPI flash and the ADC pins are different. For an original ESP32, use the [`ESP32-classic-16k`](https://github.com/samuelhsieh0829/esp32-chunithm-controller/tree/ESP32-classic-16k) branch.
 
 If you trust me, download the [release package](artifacts\chunithm-release.zip) directly, and save your day! (though the generation of that package if by AI XD)
+
+> **2026-12-03 update:** The release package is still the old version from before this update (a single 32-bit chuniio.dll, none of the fixes below). Build it yourself as described below to get the new version.
 
 If you like cli, then type in some esp-idf command
 ```bash
@@ -32,7 +41,18 @@ Hmmm kinda sus, maybe the only part you need is:
 ```
 I'm not really sure how does it work, but AI always run the upper one, choose the one you like whatever. <br>
 
-Alright now you have a chuniio.dll, place it into your Chunithm HDD, the path is: `bin/chuniio/chuniio.dll` or you can put it wherever you like bc you set the actual path in segatools.ini :P
+~~Alright now you have a chuniio.dll, place it into your Chunithm HDD, the path is: `bin/chuniio/chuniio.dll` or you can put it wherever you like bc you set the actual path in segatools.ini :P~~
+
+> **2026-12-03 update:** The commands above only build a 32-bit DLL. On CHUNITHM NEW and later, the slider is read by the game (32-bit), while AIR / TEST / SERVICE / coin are read by amdaemon (64-bit). With a single 32-bit DLL (`path=`), segatools bridges it through chu2to3, which adds 2~4 minutes to startup. Build both a 32-bit and a 64-bit DLL instead:
+>
+> ```powershell
+> & 'C:\msys64\mingw32\bin\gcc.exe' -shared -O2 -Wall -Wextra -std=c11 -static-libgcc -o .\chuniio\chuniio_x86.dll .\chuniio\chuniio.c
+> & 'C:\msys64\ucrt64\bin\gcc.exe' -shared -O2 -Wall -Wextra -std=c11 -static-libgcc -o .\chuniio\chuniio_x64.dll .\chuniio\chuniio.c
+> ```
+>
+> For the 64-bit one, the gcc from MSYS2's `ucrt64` or `mingw64` both work (if you don't have it, run `pacman -S mingw-w64-ucrt-x86_64-gcc` in MSYS2). The 32-bit DLL opens the COM port and passes the data to the 64-bit DLL through shared memory, so the two must be used together.
+>
+> Then put `chuniio_x86.dll` and `chuniio_x64.dll` into your Chunithm HDD's `bin/chuniio/`, or wherever you like, since the actual paths are still set in segatools.ini :P
 
 Now time to set you segatools.ini, you have to change these settings below:
 ```ini
@@ -63,6 +83,20 @@ air6_threshold=4060 ; Oh I don't have that file saved, go to your test mode and 
 ; Not sure if it's needed
 enable=1
 ```
+
+> **2026-12-03 update:**
+> - ~~`path={Your chuniio.dll absolute path}`~~ → if you built both DLLs as above, use this instead and leave `path=` empty (that's how I set mine):
+>   ```ini
+>   path=
+>   path32={Your chuniio_x86.dll absolute path}
+>   path64={Your chuniio_x64.dll absolute path}
+>   ```
+>   The old single-DLL `path=` setup still works, it just starts up slower.
+> - ~~Oh I don't have that file saved, go to your test mode and try~~ → there is one now: `scripts/sensor_monitor.py`. It shows the 6 raw IR ADC values (0~4095) and the 16 touch values live without starting the game, which makes finding each `airN_threshold` much easier (it holds the COM port, so close the game first):
+>   ```powershell
+>   pip install pyserial
+>   python scripts/sensor_monitor.py COM5 --reset
+>   ```
 
 You say you don't have Chunithm HDD? ~~Maybe you need to learn how to google~~ Maybe someday I will make it supports some simulator thought I don't even know any one just now.
 
@@ -134,7 +168,11 @@ Although it says it can be solved by adding ground to the pannel's back or addin
 
 And the second issue is a part of mpr121's touch block may not work, it may caused by the unstable current from ESP32, and impact the I2C register of two mpr121s, so maybe add capacitors on mpr121's VCC and GND.
 
-Or just keep clicking the RST button on ESP32 until it works XD (yeah thats how I solve all the issues)
+~~Or just keep clicking the RST button on ESP32 until it works XD (yeah thats how I solve all the issues)~~
+
+> **2026-12-03 update:** The firmware now re-initialises an MPR121 that isn't responding every second, and also after 10 failed reads in a row, so a dropped I2C link should recover on its own without mashing RST (still being tested in practice). If it never recovers, run `scripts/sensor_monitor.py` and read the firmware's error message: it lists the SDA/SCL pins and which of 0x5A~0x5D answered, so you can tell a wiring mistake from a wrong ADD strap.
+>
+> Also, a firmware bug fixed in this update made any packet containing the byte 0x0A get dropped entirely (see the [Changelog](#changelog)). That may have been one cause of the missed touches, so it's worth checking again after updating.
 
 # Resource references
 https://github.com/Yona-W/OpeNITHM
@@ -142,3 +180,26 @@ https://github.com/Yona-W/OpeNITHM/issues/8
 https://github.com/Sucareto/Arduino-Chunithm-Controller
 https://github.com/whowechina/chu_pico
 https://home.gamer.com.tw/artwork.php?sn=6049032
+
+# Changelog
+
+## 2026-12-03
+
+These changes are on both the `main` (ESP32-S3) and `ESP32-classic-16k` (original ESP32) branches.
+
+### chuniio
+- **Separate 32/64-bit DLLs**: `path32` / `path64` can each load their own DLL. The 32-bit one (game) opens the COM port and puts each packet in shared memory; the 64-bit one (amdaemon) reads it from there. No more chu2to3, so no extra 2~4 minutes at startup. The old single-DLL `path=` setup still works, just slower to start.
+- **API version 0x0102**: added no-op LED board functions (`chuni_io_led_init` / `chuni_io_led_set_colors`) so segatools enables LED board emulation. The controller's own lights aren't driven yet.
+- **Config path**: reads the file named by the `SEGATOOLS_CONFIG_PATH` environment variable first, and falls back to `.\segatools.ini`.
+- **Debug window no longer freezes the game**: clicking into the debug window (putting the console in "select" mode) used to make the game stop responding. The debug window now writes through its own console handle and turns off QuickEdit mode.
+- **CPU usage**: the serial read thread used to spin a whole CPU core; it now waits briefly when there's no data. The slider thread also went from `Sleep(0)` to `Sleep(1)`.
+
+### ESP32 firmware
+- **Fixed corrupted packets**: serial output used to turn every 0x0A in a packet into 0x0D 0x0A, so the length and checksum no longer matched and chuniio dropped the whole packet.
+- **MPR121 auto-retry**: a failed init is retried every second, and 10 failed reads in a row trigger a re-init. On failure it prints the SDA/SCL pins and which of 0x5A~0x5D answered.
+
+### Tools
+- Added `scripts/sensor_monitor.py`: view the 16 touch values, 6 raw IR values and the firmware's error messages live without the game.
+
+### Other
+- The original ESP32 (non-S3) version is on the [`ESP32-classic-16k`](https://github.com/samuelhsieh0829/esp32-chunithm-controller/tree/ESP32-classic-16k) branch. Only the firmware pins differ; chuniio and the serial packet format are the same on both.

@@ -8,7 +8,7 @@ A 16 keys chunithm controller using ESP32-S3 <br>
 > What changed in this update is in the [Changelog](#changelog) at the bottom. Parts of the original text affected by this update are struck through, with the new instructions next to them.
 
 # Software Part
-Firstly, I use **vibe coding** (because I'm suck at coding C qq), so if you think the code is suck don't blame me, it's all GPT-5.3-Codex·Xhigh's fault :D <br>
+Firstly, I use **vibe coding** (because I'm suck at coding C qq), so if you think the code is suck don't blame me, it's all GPT-5.3-Codex·Xhigh's and Opus 5.5's fault :D <br>
 
 But whatever, it works well for me(yeah I ensure all commits is working version inside my environment), so if your's don't work, go ask AI :DDDDDD <br>
 
@@ -19,9 +19,14 @@ If you're using vscode, just install esp-idf, select your board(I'm using ESP32-
 
 > **Update:** Not every ESP32 works. This branch's pins are laid out for the S3: on an original ESP32, GPIO6~11 are wired to the SPI flash and the ADC pins are different. For an original ESP32, use the [`ESP32-classic-16k`](https://github.com/samuelhsieh0829/esp32-chunithm-controller/tree/ESP32-classic-16k) branch.
 
-If you trust me, download the [release package](artifacts\chunithm-release.zip) directly, and save your day! (though the generation of that package if by AI XD)
+~~If you trust me, download the [release package](artifacts\chunithm-release.zip) directly, and save your day! (though the generation of that package if by AI XD)~~
 
-> **2026-12-03 update:** The release package is still the old version from before this update (a single 32-bit chuniio.dll, none of the fixes below). Build it yourself as described below to get the new version.
+> **2026-12-03 update:** That release package is the old version from before this update (a single 32-bit chuniio.dll, none of the fixes below). Get the new one from GitHub Releases: [`chunithm-controller-v2.1-esp32s3.zip`](https://github.com/samuelhsieh0829/esp32-chunithm-controller/releases/tag/v2.1-esp32s3). It has the firmware, the 32/64-bit chuniio, and a few double-click scripts:
+> - `flash-firmware.bat`: flashes the firmware (needs Python; offers to install esptool if it's missing)
+> - `install.bat`: **drag the game's bin folder onto it** and it puts chuniio in place and sets up segatools.ini. It backs the file up first, and keeps touch / AIR values you already tuned.
+> - `install-120fps.bat` / `install-60fps.bat`: same as `install.bat`, plus switching to 120fps / back to 60fps (120fps sets the SP cabinet mode and a borderless window, and caps DXVK at 120 fps in dxvk.conf if the game uses DXVK)
+>
+> Details are in the package's `README.txt`. The scripts' source is in [`package/`](package).
 
 If you like cli, then type in some esp-idf command
 ```bash
@@ -200,6 +205,9 @@ These changes are on both the `main` (ESP32-S3) and `ESP32-classic-16k` (origina
 
 ### Tools
 - Added `scripts/sensor_monitor.py`: view the 16 touch values, 6 raw IR values and the firmware's error messages live without the game.
+- Added one-click install scripts ([`package/`](package)): `install.bat` puts chuniio into the game and sets up segatools.ini, `install-120fps.bat` / `install-60fps.bat` also switch to 120fps / back to 60fps, and `flash-firmware.bat` flashes the firmware.
+- Added `scripts/make_release.ps1`: builds the 32/64-bit chuniio and packs it with the firmware and scripts into a release zip.
+- GitHub Releases now come in two packages: [`v2.1-esp32s3`](https://github.com/samuelhsieh0829/esp32-chunithm-controller/releases/tag/v2.1-esp32s3) (ESP32-S3) and [`v2.1-esp32`](https://github.com/samuelhsieh0829/esp32-chunithm-controller/releases/tag/v2.1-esp32) (original ESP32).
 
 ### Other
 - The original ESP32 (non-S3) version is on the [`ESP32-classic-16k`](https://github.com/samuelhsieh0829/esp32-chunithm-controller/tree/ESP32-classic-16k) branch. Only the firmware pins differ; chuniio and the serial packet format are the same on both.

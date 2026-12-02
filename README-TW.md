@@ -9,15 +9,20 @@ If you want to read English version [here](README.md)
 
 # 軟體部分
 
-首先，這整個專案的程式90%都是我**vibe coding**出來的(因為我根本不太會寫C qq，尤其是動態庫這我完全不懂，韌體只學過Arduino，esp-idf還太菜)，所以如果你覺得這是坨屎山，那不是我的問題，是 GPT-5.3-Codex·Xhigh的錯 :D <br>
+首先，這整個專案的程式90%都是我**vibe coding**出來的(因為我根本不太會寫C qq，尤其是動態庫這我完全不懂，韌體只學過Arduino，esp-idf還太菜)，所以如果你覺得這是坨屎山，那不是我的問題，是 GPT-5.3-Codex·Xhigh跟Opus 5.5的錯 :D <br>
 
 但至少在我這裡跑得動(我基本上只會commit能動的版本)，所以如果你不能用，就去問 AI 吧 :DDDDDD <br>
 
 軟體可以分為兩個部分：ESP32韌體和chuniio。 ESP32負責讀取並輸出觸控面板和紅外線光電晶體的原始數值，而chuniio透過序列埠取得這些值，轉換成中二軟體看得懂的格式然後用一些我不懂但聽起來很屌的方式注入近遊戲裡面。對我就說我不會dll injection，但反正AI幫我弄好了，我負責在旁邊玩世界計畫等它跑就好了XD<br>
 
-如果你相信我，可以直接下載[release包](artifacts\chunithm-release.zip)，就不用自己編譯了(當然那個包也是AI幫我生好的)
+~~如果你相信我，可以直接下載[release包](artifacts\chunithm-release.zip)，就不用自己編譯了(當然那個包也是AI幫我生好的)~~
 
-> **2026-12-03 更新：** release 包還是這次更新之前的舊版（只有一個 32 位元的 chuniio.dll，也沒有這次的修正），要用新版請照下面自己編譯。
+> **2026-12-03 更新：** 上面那個 release 包是這次更新之前的舊版（只有一個 32 位元的 chuniio.dll，也沒有這次的修正）。新版請到 GitHub Releases 下載 [`chunithm-controller-v2.1-esp32s3.zip`](https://github.com/samuelhsieh0829/esp32-chunithm-controller/releases/tag/v2.1-esp32s3)，裡面有韌體、32/64 位元的 chuniio，還有幾個雙擊就能用的腳本：
+> - `flash-firmware.bat`：燒韌體（需要先裝 Python，沒有 esptool 的話它會問你要不要幫你裝）
+> - `install.bat`：**把遊戲的 bin 資料夾拖到它上面**，就會把 chuniio 放好、把 segatools.ini 改好。改之前會先備份，已經調過的觸控 / AIR 參數不會被蓋掉。
+> - `install-120fps.bat` / `install-60fps.bat`：跟 `install.bat` 一樣，再順便切到 120fps / 切回 60fps（120fps 會設定 SP 機台、無邊框視窗，有 DXVK 的話會在 dxvk.conf 鎖 120fps）
+>
+> 詳細說明在包裡的 `README.txt`。腳本的原始檔在 [`package/`](package)。
 
 ## ESP32 韌體
 
@@ -255,6 +260,9 @@ https://home.gamer.com.tw/artwork.php?sn=6049032
 
 ### 工具
 - 新增 `scripts/sensor_monitor.py`：不開遊戲就能即時看 16 個觸控值、6 個 IR 原始值，以及韌體印出的錯誤訊息。
+- 新增一鍵安裝腳本（[`package/`](package)）：`install.bat` 把 chuniio 放進遊戲並設定 segatools.ini，`install-120fps.bat` / `install-60fps.bat` 順便切換 120fps / 60fps，`flash-firmware.bat` 燒韌體。
+- 新增 `scripts/make_release.ps1`：一次編好 32/64 位元 chuniio，並把韌體跟腳本打包成 release zip。
+- GitHub Releases 分成兩個包：[`v2.1-esp32s3`](https://github.com/samuelhsieh0829/esp32-chunithm-controller/releases/tag/v2.1-esp32s3)（ESP32-S3）和 [`v2.1-esp32`](https://github.com/samuelhsieh0829/esp32-chunithm-controller/releases/tag/v2.1-esp32)（原版 ESP32）。
 
 ### 其他
 - 原版 ESP32（非 S3）的版本放在 [`ESP32-classic-16k`](https://github.com/samuelhsieh0829/esp32-chunithm-controller/tree/ESP32-classic-16k) branch，只有韌體腳位不同，chuniio 跟序列封包格式兩邊一樣。

@@ -91,3 +91,5 @@ Desktop.ini
 # Local output and scratch files
 **/output/
 _tmp_min.c
+# Release packages from scripts/make_release.ps1
+dist/

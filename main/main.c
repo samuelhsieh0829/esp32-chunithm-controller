@@ -5,10 +5,12 @@
 #include "driver/gpio.h"
 #include "driver/i2c.h"
 #include "driver/uart.h"
+#include "driver/uart_vfs.h"
 #include "esp_adc/adc_oneshot.h"
 #include "esp_err.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
+#include "sdkconfig.h"
 
 #define TOUCH_SURFACE_COUNT 16
 #define TOUCH_DEVICE_COUNT 2
@@ -28,6 +30,11 @@
 #define MPR121_ELECTRODE_COUNT 12
 #define MPR121_DELTA_DEADZONE 2
 #define MPR121_DELTA_FULL_SCALE 48
+// A chip that failed init is retried this often (and the error re-printed), so a loose wire
+// recovers on its own and the error shows up even if the monitor was opened after boot.
+#define MPR121_RETRY_INTERVAL_MS 1000
+// After this many reads in a row fail, the chip is treated as gone and goes back to retrying.
+#define MPR121_MAX_READ_FAILURES 10
 
 #define MPR121_REG_TOUCH_STATUS_L 0x00
 #define MPR121_REG_FILTERED_DATA_BASE 0x04
@@ -50,6 +57,8 @@ typedef struct {
     uint8_t i2c_addr;
     uint8_t enabled_electrodes;
     bool ready;
+    uint8_t read_failures;
+    TickType_t last_init_attempt;
 } mpr121_device_t;
 
 typedef struct {
@@ -184,6 +193,45 @@ static esp_err_t mpr121_init_device(uint8_t addr, uint8_t enabled_electrodes)
         (uint8_t) (0x80 | (enabled_electrodes & 0x0F)));
 }
 
+// Wiring aid: an MPR121 can only sit at 0x5A-0x5D (set by its ADD pin), so list which of those
+// ACK. Empty means the bus itself is dead (SDA/SCL wrong pin or swapped, no power, or ADD
+// shorting SDA to GND); a different address means the ADD strap is wrong.
+static void mpr121_print_failure(uint8_t addr, const char *what, esp_err_t err)
+{
+    printf(
+        "MPR121 0x%02X %s (%s), SDA=%d SCL=%d, ACK at:",
+        addr,
+        what,
+        esp_err_to_name(err),
+        MPR121_I2C_SDA_PIN,
+        MPR121_I2C_SCL_PIN);
+
+    bool any = false;
+    for (uint8_t probe = MPR121_ADDR_GND; probe <= 0x5D; probe++) {
+        uint8_t dummy;
+        if (i2c_master_read_from_device(MPR121_I2C_PORT, probe, &dummy, 1, pdMS_TO_TICKS(20)) == ESP_OK) {
+            printf(" 0x%02X", probe);
+            any = true;
+        }
+    }
+    printf(any ? "\n" : " none\n");
+}
+
+static void mpr121_try_init(mpr121_device_t *dev)
+{
+    dev->last_init_attempt = xTaskGetTickCount();
+    esp_err_t err = mpr121_init_device(dev->i2c_addr, dev->enabled_electrodes);
+
+    if (err == ESP_OK) {
+        dev->ready = true;
+        dev->read_failures = 0;
+        printf("MPR121 0x%02X ready\n", dev->i2c_addr);
+    } else {
+        dev->ready = false;
+        mpr121_print_failure(dev->i2c_addr, "init failed", err);
+    }
+}
+
 static bool mpr121_read_touch_status(uint8_t addr, uint16_t *status)
 {
     uint8_t status_regs[2] = {0};
@@ -265,32 +313,43 @@ static void touch_read_all(uint16_t values[TOUCH_SURFACE_COUNT])
     bool device_valid[TOUCH_DEVICE_COUNT] = {false};
 
     for (int i = 0; i < TOUCH_DEVICE_COUNT; i++) {
-        if (!s_touch_devices[i].ready) {
-            continue;
+        mpr121_device_t *dev = &s_touch_devices[i];
+
+        if (!dev->ready) {
+            if ((xTaskGetTickCount() - dev->last_init_attempt) >= pdMS_TO_TICKS(MPR121_RETRY_INTERVAL_MS)) {
+                mpr121_try_init(dev);
+            }
+            if (!dev->ready) {
+                continue;
+            }
         }
 
-        if (!mpr121_read_touch_status(s_touch_devices[i].i2c_addr, &touch_status[i])) {
-            continue;
+        esp_err_t err = ESP_FAIL;
+        if (mpr121_read_touch_status(dev->i2c_addr, &touch_status[i])) {
+            err = mpr121_read_regs(
+                dev->i2c_addr,
+                MPR121_REG_FILTERED_DATA_BASE,
+                filtered_data[i],
+                sizeof(filtered_data[i]));
+        }
+        if (err == ESP_OK) {
+            err = mpr121_read_regs(
+                dev->i2c_addr,
+                MPR121_REG_BASELINE_BASE,
+                baseline_data[i],
+                sizeof(baseline_data[i]));
         }
 
-        esp_err_t err = mpr121_read_regs(
-            s_touch_devices[i].i2c_addr,
-            MPR121_REG_FILTERED_DATA_BASE,
-            filtered_data[i],
-            sizeof(filtered_data[i]));
         if (err != ESP_OK) {
+            if (++dev->read_failures >= MPR121_MAX_READ_FAILURES) {
+                dev->ready = false;
+                dev->last_init_attempt = xTaskGetTickCount();
+                mpr121_print_failure(dev->i2c_addr, "stopped responding", err);
+            }
             continue;
         }
 
-        err = mpr121_read_regs(
-            s_touch_devices[i].i2c_addr,
-            MPR121_REG_BASELINE_BASE,
-            baseline_data[i],
-            sizeof(baseline_data[i]));
-        if (err != ESP_OK) {
-            continue;
-        }
-
+        dev->read_failures = 0;
         device_valid[i] = true;
     }
 
@@ -463,19 +522,7 @@ static void touch_init_all(void)
     ESP_ERROR_CHECK(i2c_driver_install(MPR121_I2C_PORT, i2c_cfg.mode, 0, 0, 0));
 
     for (int i = 0; i < TOUCH_DEVICE_COUNT; i++) {
-        esp_err_t err = mpr121_init_device(
-            s_touch_devices[i].i2c_addr,
-            s_touch_devices[i].enabled_electrodes);
-
-        if (err == ESP_OK) {
-            s_touch_devices[i].ready = true;
-        } else {
-            s_touch_devices[i].ready = false;
-            printf(
-                "MPR121 init failed addr=0x%02X (%s)\n",
-                s_touch_devices[i].i2c_addr,
-                esp_err_to_name(err));
-        }
+        mpr121_try_init(&s_touch_devices[i]);
     }
 }
 
@@ -483,6 +530,9 @@ void app_main(void)
 {
     // Match host serial baud rate to maximize report throughput.
     ESP_ERROR_CHECK(uart_set_baudrate(UART_NUM_0, SENSOR_LINK_BAUD_RATE));
+    // The packets are binary: stop stdout from turning every 0x0A byte into 0x0D 0x0A,
+    // which breaks the length/checksum and makes the host drop the whole packet.
+    uart_vfs_dev_port_set_tx_line_endings(CONFIG_ESP_CONSOLE_UART_NUM, ESP_LINE_ENDINGS_LF);
 
     touch_init_all();
     ir_init_all();

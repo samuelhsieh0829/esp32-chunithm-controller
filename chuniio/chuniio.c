@@ -141,9 +141,129 @@ static volatile LONG s_debug_stop_flag;
 static bool s_coin_pressed;
 static uint16_t s_coin_count;
 
+/*
+ * CHUNITHM NEW 之後：滑條由遊戲（32 位元 chusanApp）處理，
+ * AIR / TEST / SERVICE / 投幣由 amdaemon（64 位元）處理。
+ * 用 path32/path64 各載一份 DLL 時，COM 埠只能由一邊開，所以：
+ *   - 32 位元版（遊戲）：開 COM 埠，並把每個感測器封包放進共享記憶體
+ *   - 64 位元版（amdaemon）：不開 COM 埠，從共享記憶體讀封包
+ * 不用 segatools 的 chu2to3 轉接（path= 填 32 位元 DLL）是因為它會讓開機多等 2～4 分鐘。
+ */
+#define SHARED_REPORT_NAME L"Local\\chuniio_esp32_sensor_report"
+
+struct shared_report {
+	volatile LONG seq; /* 奇數 = 寫入中，偶數 = 可讀 */
+	uint32_t size;
+	uint8_t payload[SENSOR_PACKET_MAX_PAYLOAD];
+};
+
+#ifdef _WIN64
+static const bool s_is_serial_owner = false;
+#else
+static const bool s_is_serial_owner = true;
+#endif
+
+static HANDLE s_shared_mapping;
+static struct shared_report *s_shared;
+static LONG s_shared_last_seq;
+
+static void chuni_io_shared_open(void)
+{
+	if (s_shared != NULL) {
+		return;
+	}
+
+	s_shared_mapping = CreateFileMappingW(
+		INVALID_HANDLE_VALUE,
+		NULL,
+		PAGE_READWRITE,
+		0,
+		sizeof(struct shared_report),
+		SHARED_REPORT_NAME);
+
+	if (s_shared_mapping == NULL) {
+		return;
+	}
+
+	s_shared = (struct shared_report *) MapViewOfFile(
+		s_shared_mapping,
+		FILE_MAP_ALL_ACCESS,
+		0,
+		0,
+		sizeof(struct shared_report));
+
+	if (s_shared == NULL) {
+		CloseHandle(s_shared_mapping);
+		s_shared_mapping = NULL;
+	}
+}
+
+/* 只有讀 COM 埠的執行緒會呼叫，所以只有一個寫入者 */
+static void chuni_io_shared_publish(const uint8_t *payload, size_t size)
+{
+	if (s_shared == NULL || size > SENSOR_PACKET_MAX_PAYLOAD) {
+		return;
+	}
+
+	InterlockedIncrement(&s_shared->seq);
+	s_shared->size = (uint32_t) size;
+	memcpy(s_shared->payload, payload, size);
+	InterlockedIncrement(&s_shared->seq);
+}
+
+/* 64 位元版：有新封包就拿來跑跟 32 位元版一樣的處理流程 */
+static void chuni_io_shared_pull_locked(void)
+{
+	if (s_shared == NULL) {
+		return;
+	}
+
+	for (int attempt = 0; attempt < 4; attempt++) {
+		const LONG before = InterlockedCompareExchange(&s_shared->seq, 0, 0);
+
+		if (before & 1) {
+			continue;
+		}
+
+		if (before == s_shared_last_seq) {
+			return;
+		}
+
+		uint8_t payload[SENSOR_PACKET_MAX_PAYLOAD];
+		const uint32_t size = s_shared->size;
+
+		if (size > SENSOR_PACKET_MAX_PAYLOAD) {
+			return;
+		}
+
+		memcpy(payload, s_shared->payload, size);
+		MemoryBarrier();
+
+		if (InterlockedCompareExchange(&s_shared->seq, 0, 0) != before) {
+			continue;
+		}
+
+		s_shared_last_seq = before;
+		chuni_io_handle_sensor_report_locked(payload, size);
+		return;
+	}
+}
+
+static const wchar_t *chuni_io_config_path(void)
+{
+	static wchar_t path[MAX_PATH];
+	const DWORD len = GetEnvironmentVariableW(L"SEGATOOLS_CONFIG_PATH", path, _countof(path));
+
+	if (len == 0 || len >= _countof(path)) {
+		return L".\\segatools.ini";
+	}
+
+	return path;
+}
+
 static void chuni_io_ensure_debug_thread(void)
 {
-	if (!s_cfg.debug_window) {
+	if (!s_cfg.debug_window || !s_is_serial_owner) {
 		return;
 	}
 
@@ -169,12 +289,24 @@ static void chuni_io_ensure_debug_thread(void)
 
 uint16_t chuni_io_get_api_version(void)
 {
-	return 0x0101;
+	/* 0x0102 起 segatools 會呼叫 led_init / led_set_colors，有實作才會啟用 LED 板模擬 */
+	return 0x0102;
 }
 
 HRESULT chuni_io_jvs_init(void)
 {
 	return chuni_io_backend_init() ? S_OK : E_FAIL;
+}
+
+HRESULT chuni_io_led_init(void)
+{
+	return S_OK;
+}
+
+void chuni_io_led_set_colors(uint8_t board, uint8_t *rgb)
+{
+	(void) board;
+	(void) rgb;
 }
 
 void chuni_io_jvs_poll(uint8_t *opbtn, uint8_t *beams)
@@ -199,6 +331,10 @@ void chuni_io_jvs_poll(uint8_t *opbtn, uint8_t *beams)
 	}
 
 	EnterCriticalSection(&s_lock);
+
+	if (!s_is_serial_owner) {
+		chuni_io_shared_pull_locked();
+	}
 
 	if (chuni_io_sensor_is_fresh_locked(GetTickCount64())) {
 		for (size_t i = 0; i < SENSOR_IR_COUNT; i++) {
@@ -301,22 +437,25 @@ static bool chuni_io_backend_init(void)
 	}
 
 	memset(&s_sensor, 0, sizeof(s_sensor));
-	chuni_io_config_load(&s_cfg, L".\\segatools.ini");
+	chuni_io_config_load(&s_cfg, chuni_io_config_path());
+	chuni_io_shared_open();
 
-	InterlockedExchange(&s_serial_stop_flag, 0);
-	s_serial_thread = (HANDLE) _beginthreadex(
-		NULL,
-		0,
-		chuni_io_serial_thread_proc,
-		NULL,
-		0,
-		NULL);
+	if (s_is_serial_owner) {
+		InterlockedExchange(&s_serial_stop_flag, 0);
+		s_serial_thread = (HANDLE) _beginthreadex(
+			NULL,
+			0,
+			chuni_io_serial_thread_proc,
+			NULL,
+			0,
+			NULL);
 
-	if (s_serial_thread == NULL) {
-		return false;
+		if (s_serial_thread == NULL) {
+			return false;
+		}
+
+		chuni_io_ensure_debug_thread();
 	}
-
-	chuni_io_ensure_debug_thread();
 
 	s_backend_ready = true;
 	return true;
@@ -394,6 +533,7 @@ static unsigned int __stdcall chuni_io_serial_thread_proc(void *ctx)
 				EnterCriticalSection(&s_lock);
 				chuni_io_handle_sensor_report_locked(frame.payload, frame.size);
 				LeaveCriticalSection(&s_lock);
+				chuni_io_shared_publish(frame.payload, frame.size);
 				last_report_ms = GetTickCount64();
 			}
 		}
@@ -452,7 +592,7 @@ static unsigned int __stdcall chuni_io_slider_thread_proc(void *ctx)
 		}
 
 		callback(pressure);
-		Sleep(0);
+		Sleep(1);
 	}
 
 	return 0;
@@ -472,10 +612,44 @@ static unsigned int __stdcall chuni_io_debug_thread_proc(void *ctx)
 		ShowWindow(GetConsoleWindow(), SW_SHOW);
 	}
 
-	FILE *stream = NULL;
-	freopen_s(&stream, "CONOUT$", "w", stdout);
-	freopen_s(&stream, "CONOUT$", "w", stderr);
-	setvbuf(stdout, NULL, _IONBF, 0);
+	/*
+	 * 不要 freopen stdout：chuniio 與 segatools hook 共用同一份 msvcrt，
+	 * 改掉 stdout 會讓遊戲主執行緒的 log 也寫進這個主控台。
+	 * 主控台一旦進入「選取」模式，所有寫入都會被擋住，遊戲就會沒有回應。
+	 * 所以這裡只用自己開的 CONOUT$ handle，並關掉快速編輯模式（QuickEdit）。
+	 */
+	HANDLE out = CreateFileW(
+		L"CONOUT$",
+		GENERIC_READ | GENERIC_WRITE,
+		FILE_SHARE_READ | FILE_SHARE_WRITE,
+		NULL,
+		OPEN_EXISTING,
+		0,
+		NULL);
+
+	if (out == INVALID_HANDLE_VALUE) {
+		return 0;
+	}
+
+	HANDLE in = CreateFileW(
+		L"CONIN$",
+		GENERIC_READ | GENERIC_WRITE,
+		FILE_SHARE_READ | FILE_SHARE_WRITE,
+		NULL,
+		OPEN_EXISTING,
+		0,
+		NULL);
+
+	if (in != INVALID_HANDLE_VALUE) {
+		DWORD mode = 0;
+		if (GetConsoleMode(in, &mode)) {
+			mode &= ~(DWORD) (ENABLE_QUICK_EDIT_MODE | ENABLE_INSERT_MODE);
+			SetConsoleMode(in, mode | ENABLE_EXTENDED_FLAGS);
+		}
+		CloseHandle(in);
+	}
+
+	char text[2048];
 
 	while (InterlockedCompareExchange(&s_debug_stop_flag, 0, 0) == 0) {
 		uint16_t raw[SENSOR_TOUCH_COUNT] = {0};
@@ -509,48 +683,61 @@ static unsigned int __stdcall chuni_io_debug_thread_proc(void *ctx)
 
 		LeaveCriticalSection(&s_lock);
 
-		HANDLE out = GetStdHandle(STD_OUTPUT_HANDLE);
-		if (out != INVALID_HANDLE_VALUE) {
-			COORD origin = {0, 0};
-			SetConsoleCursorPosition(out, origin);
-		}
+		size_t len = 0;
+#define DEBUG_APPEND(...) \
+	do { \
+		int n = snprintf(text + len, sizeof(text) - len, __VA_ARGS__); \
+		if (n > 0) { \
+			len += (size_t) n; \
+			if (len >= sizeof(text)) { \
+				len = sizeof(text) - 1; \
+			} \
+		} \
+	} while (0)
 
-		printf("chuniio sensor debug window\n");
-		printf("fresh=%s seq=%u output_inverted=%u\n",
+		DEBUG_APPEND("chuniio sensor debug window\n");
+		DEBUG_APPEND("fresh=%s seq=%u output_inverted=%u\n",
 			fresh ? "yes" : "no",
 			(unsigned int) seq,
 			s_cfg.touch_output_inverted ? 1u : 0u);
-		printf("serial_active_baud=%u auto_baud=%u\n",
+		DEBUG_APPEND("serial_active_baud=%u auto_baud=%u\n",
 			(unsigned int) InterlockedCompareExchange(&s_serial_active_baud, 0, 0),
 			s_cfg.auto_baud ? 1u : 0u);
 
-		printf("touch_raw[16]        : ");
+		DEBUG_APPEND("touch_raw[16]        : ");
 		for (size_t i = 0; i < SENSOR_TOUCH_COUNT; i++) {
-			printf("%5u ", (unsigned int) raw[i]);
+			DEBUG_APPEND("%5u ", (unsigned int) raw[i]);
 		}
-		printf("\n");
+		DEBUG_APPEND("\n");
 
-		printf("touch_to_game_pad[16]: ");
+		DEBUG_APPEND("touch_to_game_pad[16]: ");
 		for (size_t i = 0; i < SENSOR_TOUCH_COUNT; i++) {
-			printf("%3u ", (unsigned int) pad_out[i]);
+			DEBUG_APPEND("%3u ", (unsigned int) pad_out[i]);
 		}
-		printf("\n");
+		DEBUG_APPEND("\n");
 
 		for (size_t row = 0; row < 4; row++) {
 			const size_t offset = row * 8;
-			printf("slider_cell[%02u-%02u]  : ",
+			DEBUG_APPEND("slider_cell[%02u-%02u]  : ",
 				(unsigned int) offset,
 				(unsigned int) (offset + 7));
 			for (size_t col = 0; col < 8; col++) {
-				printf("%3u ", (unsigned int) cell_out[offset + col]);
+				DEBUG_APPEND("%3u ", (unsigned int) cell_out[offset + col]);
 			}
-			printf("\n");
+			DEBUG_APPEND("\n");
 		}
 
-		printf("\n(Refresh every %u ms)\n", (unsigned int) DEBUG_WINDOW_REFRESH_MS);
+		DEBUG_APPEND("\n(Refresh every %u ms)\n", (unsigned int) DEBUG_WINDOW_REFRESH_MS);
+#undef DEBUG_APPEND
+
+		COORD origin = {0, 0};
+		DWORD written = 0;
+		SetConsoleCursorPosition(out, origin);
+		WriteConsoleA(out, text, (DWORD) len, &written, NULL);
 		Sleep(DEBUG_WINDOW_REFRESH_MS);
 	}
 
+	CloseHandle(out);
 	return 0;
 }
 
@@ -715,9 +902,13 @@ static HANDLE chuni_io_open_serial_port(uint32_t com_port, uint32_t baud_rate)
 
 	COMMTIMEOUTS timeouts;
 	memset(&timeouts, 0, sizeof(timeouts));
+	/*
+	 * 有資料就立刻回傳；沒資料時最多等 2 ms 再回傳 0 byte。
+	 * 原本全部設 0 時 ReadFile 永遠立刻回傳，讀取執行緒會吃滿一顆 CPU 核心。
+	 */
 	timeouts.ReadIntervalTimeout = MAXDWORD;
-	timeouts.ReadTotalTimeoutConstant = 0;
-	timeouts.ReadTotalTimeoutMultiplier = 0;
+	timeouts.ReadTotalTimeoutConstant = 2;
+	timeouts.ReadTotalTimeoutMultiplier = MAXDWORD;
 	timeouts.WriteTotalTimeoutConstant = 0;
 	timeouts.WriteTotalTimeoutMultiplier = 0;
 

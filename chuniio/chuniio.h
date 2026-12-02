@@ -35,3 +35,7 @@ CHUNI_IO_API HRESULT chuni_io_slider_init(void);
 CHUNI_IO_API void chuni_io_slider_start(chuni_io_slider_callback_t callback);
 CHUNI_IO_API void chuni_io_slider_stop(void);
 CHUNI_IO_API void chuni_io_slider_set_leds(const uint8_t *rgb);
+
+/* API 0x0102：機台 LED 板（目前不控制，只讓 segatools 啟用 LED 板模擬） */
+CHUNI_IO_API HRESULT chuni_io_led_init(void);
+CHUNI_IO_API void chuni_io_led_set_colors(uint8_t board, uint8_t *rgb);

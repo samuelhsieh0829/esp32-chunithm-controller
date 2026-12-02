@@ -6,7 +6,7 @@ Usage:
     python scripts/sensor_monitor.py COM5 --reset   # reboot the board first to catch MPR121 init errors
 
 Shows the 16 touch values (left to right, 0-255) and the 6 raw IR ADC values (bottom to top, 0-4095),
-plus any text the firmware prints (e.g. "MPR121 0x5C init failed (ESP_FAIL), SDA=21 SCL=22, ACK at: 0x5A").
+plus any text the firmware prints (e.g. "MPR121 0x5C init failed (ESP_FAIL), SDA=7 SCL=8, ACK at: 0x5A").
 A chip that fails is retried every second, so the message keeps showing up until the wiring is fixed.
 Press Ctrl+C to quit.
 """
@@ -29,7 +29,7 @@ IR_COUNT = 6
 PAYLOAD_SIZE = 4 + TOUCH_COUNT * 2 + IR_COUNT * 2
 
 # Must match the firmware's I2C addresses / pin list, only used for labels.
-IR_LABELS = ["GPIO13", "GPIO12", "GPIO14", "GPIO27", "GPIO26", "GPIO25"]
+IR_LABELS = ["GPIO9", "GPIO10", "GPIO11", "GPIO12", "GPIO13", "GPIO14"]
 
 
 class FrameParser:

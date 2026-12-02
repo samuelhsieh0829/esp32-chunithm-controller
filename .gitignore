@@ -94,3 +94,5 @@ Desktop.ini
 # Local output and scratch files
 **/output/
 _tmp_min.c
+# EasyEDA auto backups
+*.eprj_backup

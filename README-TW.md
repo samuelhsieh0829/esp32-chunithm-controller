@@ -43,7 +43,7 @@ python scripts/sensor_monitor.py COM5 --reset
 
 # 軟體部分
 
-首先，這整個專案的程式90%都是我**vibe coding**出來的(因為我根本不太會寫C qq，尤其是動態庫這我完全不懂，韌體只學過Arduino，esp-idf還太菜)，所以如果你覺得這是坨屎山，那不是我的問題，是 GPT-5.3-Codex·Xhigh的錯 :D <br>
+首先，這整個專案的程式90%都是我**vibe coding**出來的(因為我根本不太會寫C qq，尤其是動態庫這我完全不懂，韌體只學過Arduino，esp-idf還太菜)，所以如果你覺得這是坨屎山，那不是我的問題，是 GPT-5.3-Codex·Xhigh跟Opus 5.5的錯 :D <br>
 
 但至少在我這裡跑得動(我基本上只會commit能動的版本)，所以如果你不能用，就去問 AI 吧 :DDDDDD <br>
 
@@ -51,7 +51,12 @@ python scripts/sensor_monitor.py COM5 --reset
 
 ~~如果你相信我，可以直接下載[release包](artifacts\chunithm-release.zip)，就不用自己編譯了(當然那個包也是AI幫我生好的)~~
 
-> **更新：** release 包裡的韌體是 S3 版，原版 ESP32 燒不進去；裡面的 chuniio.dll 也是這次更新之前的舊版。這個 branch 請照最上面的步驟自己編譯韌體，chuniio 照下面自己編譯。
+> **更新：** 上面那個 release 包裡的韌體是 S3 版，原版 ESP32 燒不進去；裡面的 chuniio.dll 也是這次更新之前的舊版。原版 ESP32 請到 GitHub Releases 下載 [`chunithm-controller-v2.1-esp32.zip`](https://github.com/samuelhsieh0829/esp32-chunithm-controller/releases/tag/v2.1-esp32)，裡面有原版 ESP32 的韌體、32/64 位元的 chuniio，還有幾個雙擊就能用的腳本：
+> - `flash-firmware.bat`：燒韌體（需要先裝 Python，沒有 esptool 的話它會問你要不要幫你裝）
+> - `install.bat`：**把遊戲的 bin 資料夾拖到它上面**，就會把 chuniio 放好、把 segatools.ini 改好。改之前會先備份，已經調過的觸控 / AIR 參數不會被蓋掉。
+> - `install-120fps.bat` / `install-60fps.bat`：跟 `install.bat` 一樣，再順便切到 120fps / 切回 60fps（120fps 會設定 SP 機台、無邊框視窗，有 DXVK 的話會在 dxvk.conf 鎖 120fps）
+>
+> 詳細說明在包裡的 `README.txt`。腳本的原始檔在 [`package/`](package)。想自己編譯的話，韌體照最上面的步驟，chuniio 照下面。
 
 ## ESP32 韌體
 
@@ -285,6 +290,9 @@ https://home.gamer.com.tw/artwork.php?sn=6049032
 
 ### 工具
 - 新增 `scripts/sensor_monitor.py`：不開遊戲就能即時看 16 個觸控值、6 個 IR 原始值，以及韌體印出的錯誤訊息。
+- 新增一鍵安裝腳本（[`package/`](package)）：`install.bat` 把 chuniio 放進遊戲並設定 segatools.ini，`install-120fps.bat` / `install-60fps.bat` 順便切換 120fps / 60fps，`flash-firmware.bat` 燒韌體。
+- 新增 `scripts/make_release.ps1`：一次編好 32/64 位元 chuniio，並把韌體跟腳本打包成 release zip。
+- GitHub Releases 分成兩個包：[`v2.1-esp32s3`](https://github.com/samuelhsieh0829/esp32-chunithm-controller/releases/tag/v2.1-esp32s3)（ESP32-S3）和 [`v2.1-esp32`](https://github.com/samuelhsieh0829/esp32-chunithm-controller/releases/tag/v2.1-esp32)（原版 ESP32）。
 
 ### 其他
 - 這個 branch 是原版 ESP32（非 S3）的版本，ESP32-S3 版在 [`main`](https://github.com/samuelhsieh0829/esp32-chunithm-controller/tree/main)。只有韌體腳位不同，chuniio 跟序列封包格式兩邊一樣。

@@ -43,7 +43,7 @@ python scripts/sensor_monitor.py COM5 --reset
 It shows the 16 touch values (left to right) and 6 raw IR ADC values (bottom to top) live, plus any MPR121 init errors.
 
 # Software Part
-Firstly, I use **vibe coding** (because I'm suck at coding C qq), so if you think the code is suck don't blame me, it's all GPT-5.3-Codex·Xhigh's fault :D <br>
+Firstly, I use **vibe coding** (because I'm suck at coding C qq), so if you think the code is suck don't blame me, it's all GPT-5.3-Codex·Xhigh's and Opus 5.5's fault :D <br>
 
 But whatever, it works well for me(yeah I ensure all commits is working version inside my environment), so if your's don't work, go ask AI :DDDDDD <br>
 
@@ -54,7 +54,12 @@ If you're using vscode, just install esp-idf, select your board(~~I'm using ESP3
 
 ~~If you trust me, download the [release package](artifacts\chunithm-release.zip) directly, and save your day! (though the generation of that package if by AI XD)~~
 
-> **Update:** The firmware in the release package is the S3 build and won't flash onto an original ESP32, and its chuniio.dll is the old version from before this update. On this branch, build the firmware with the steps at the top and build chuniio as described below.
+> **Update:** The firmware in that release package is the S3 build and won't flash onto an original ESP32, and its chuniio.dll is the old version from before this update. For the original ESP32, get [`chunithm-controller-v2.1-esp32.zip`](https://github.com/samuelhsieh0829/esp32-chunithm-controller/releases/tag/v2.1-esp32) from GitHub Releases. It has the original ESP32 firmware, the 32/64-bit chuniio, and a few double-click scripts:
+> - `flash-firmware.bat`: flashes the firmware (needs Python; offers to install esptool if it's missing)
+> - `install.bat`: **drag the game's bin folder onto it** and it puts chuniio in place and sets up segatools.ini. It backs the file up first, and keeps touch / AIR values you already tuned.
+> - `install-120fps.bat` / `install-60fps.bat`: same as `install.bat`, plus switching to 120fps / back to 60fps (120fps sets the SP cabinet mode and a borderless window, and caps DXVK at 120 fps in dxvk.conf if the game uses DXVK)
+>
+> Details are in the package's `README.txt`. The scripts' source is in [`package/`](package). To build it yourself, build the firmware with the steps at the top and chuniio as described below.
 
 If you like cli, then type in some esp-idf command
 ```bash
@@ -231,6 +236,9 @@ These changes are on both the `main` (ESP32-S3) and `ESP32-classic-16k` (origina
 
 ### Tools
 - Added `scripts/sensor_monitor.py`: view the 16 touch values, 6 raw IR values and the firmware's error messages live without the game.
+- Added one-click install scripts ([`package/`](package)): `install.bat` puts chuniio into the game and sets up segatools.ini, `install-120fps.bat` / `install-60fps.bat` also switch to 120fps / back to 60fps, and `flash-firmware.bat` flashes the firmware.
+- Added `scripts/make_release.ps1`: builds the 32/64-bit chuniio and packs it with the firmware and scripts into a release zip.
+- GitHub Releases now come in two packages: [`v2.1-esp32s3`](https://github.com/samuelhsieh0829/esp32-chunithm-controller/releases/tag/v2.1-esp32s3) (ESP32-S3) and [`v2.1-esp32`](https://github.com/samuelhsieh0829/esp32-chunithm-controller/releases/tag/v2.1-esp32) (original ESP32).
 
 ### Other
 - This branch is the original ESP32 (non-S3) version; the ESP32-S3 version is on [`main`](https://github.com/samuelhsieh0829/esp32-chunithm-controller/tree/main). Only the firmware pins differ; chuniio and the serial packet format are the same on both.

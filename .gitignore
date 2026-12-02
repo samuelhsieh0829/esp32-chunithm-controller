@@ -96,3 +96,6 @@ Desktop.ini
 _tmp_min.c
 # EasyEDA auto backups
 *.eprj_backup
+
+# Release packages from scripts/make_release.ps1
+dist/

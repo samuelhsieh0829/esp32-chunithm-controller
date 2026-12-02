@@ -111,6 +111,15 @@ Copy-Item -LiteralPath (Join-Path $root 'scripts\sensor_monitor.py') -Destinatio
 # --- zip -------------------------------------------------------------------------
 $zip = Join-Path $OutDir "$name.zip"
 if (Test-Path -LiteralPath $zip) { Remove-Item -LiteralPath $zip -Force }
-Add-Type -AssemblyName System.IO.Compression.FileSystem
-[System.IO.Compression.ZipFile]::CreateFromDirectory($stage, $zip, [System.IO.Compression.CompressionLevel]::Optimal, $true)
+Add-Type -AssemblyName System.IO.Compression, System.IO.Compression.FileSystem
+# Build the zip by hand so entry names use '/' (Windows PowerShell 5.1 would write '\', which other unzippers mishandle)
+$archive = [System.IO.Compression.ZipFile]::Open($zip, [System.IO.Compression.ZipArchiveMode]::Create)
+try {
+    foreach ($file in Get-ChildItem -LiteralPath $stage -Recurse -File) {
+        $entryName = $name + '/' + $file.FullName.Substring($stage.Length + 1).Replace('\', '/')
+        [void][System.IO.Compression.ZipFileExtensions]::CreateEntryFromFile($archive, $file.FullName, $entryName, [System.IO.Compression.CompressionLevel]::Optimal)
+    }
+} finally {
+    $archive.Dispose()
+}
 Write-Host "Created $zip"
